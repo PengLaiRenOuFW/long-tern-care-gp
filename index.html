@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>看照紀錄與提醒系統</title>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --danger: #dc2626;
+      --danger-hover: #b91c1c;
+      --bg: #f3f4f6;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #d1d5db;
+    }
+
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif; }
+    body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); display: flex; justify-content: center; }
+    .container { width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 20px; }
+
+    .card { background: var(--card); border-radius: 14px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    h1 { font-size: 1.35rem; margin: 0 0 16px 0; color: #111827; }
+    h2 { font-size: 1.15rem; margin: 0 0 12px 0; color: #111827; display: flex; justify-content: space-between; align-items: center; }
+
+    .form-group { margin-bottom: 16px; }
+    label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 0.95rem; }
+    select, input[type="datetime-local"] {
+      width: 100%; padding: 12px; font-size: 1rem; border: 1px solid var(--border);
+      border-radius: 10px; background: #fff; color: var(--text);
+    }
+
+    .time-row { display: flex; gap: 8px; }
+    .btn-small {
+      padding: 0 12px; border: 1px solid var(--border); background: #f9fafb;
+      border-radius: 10px; cursor: pointer; font-size: 0.9rem; white-space: nowrap;
+    }
+    .btn-small:hover { background: #e5e7eb; }
+
+    .checkbox-box {
+      display: flex; align-items: center; gap: 10px; padding: 12px;
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; cursor: pointer;
+    }
+    .checkbox-box input { width: 20px; height: 20px; cursor: pointer; }
+    .checkbox-box span { font-weight: 600; font-size: 1rem; }
+
+    #remindTimeGroup { display: none; margin-top: 12px; padding-left: 8px; border-left: 3px solid var(--primary); }
+
+    .btn-submit {
+      width: 100%; padding: 14px; font-size: 1.05rem; font-weight: 600;
+      color: #fff; background: var(--primary); border: none; border-radius: 10px; cursor: pointer;
+    }
+    .btn-submit:hover { background: var(--primary-hover); }
+    .btn-submit:disabled { background: #93c5fd; cursor: not-allowed; }
+
+    /* 待提醒列表 */
+    .remind-item {
+      border: 1px solid #fecaca; background: #fef2f2; border-radius: 10px;
+      padding: 14px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .remind-info { display: flex; flex-direction: column; gap: 4px; }
+    .remind-title { font-weight: 700; font-size: 1.05rem; color: #991b1b; }
+    .remind-meta { font-size: 0.85rem; color: #7f1d1d; }
+
+    .btn-stop {
+      padding: 10px 14px; background: var(--danger); color: #fff; border: none;
+      border-radius: 8px; font-weight: 600; font-size: 0.9rem; cursor: pointer; white-space: nowrap;
+    }
+    .btn-stop:hover { background: var(--danger-hover); }
+    .btn-stop:disabled { background: #fca5a5; cursor: not-allowed; }
+
+    .empty-msg { text-align: center; color: var(--muted); font-size: 0.95rem; padding: 12px 0; }
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: #1f2937; color: #fff; padding: 10px 20px; border-radius: 999px;
+      font-size: 0.95rem; opacity: 0; transition: opacity 0.25s; pointer-events: none; z-index: 99;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <!-- 區塊一：新增看照紀錄 -->
+  <div class="card">
+    <h1>📋 新增看照紀錄</h1>
+
+    <div class="form-group">
+      <label for="eventSelect">1. 看照項目</label>
+      <select id="eventSelect">
+        <option value="">載入選項中...</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label for="recordTime">2. 紀錄時間（預設當下，可手動調整）</label>
+      <div class="time-row">
+        <input type="datetime-local" id="recordTime" />
+        <button type="button" class="btn-small" onclick="setNowTime('recordTime')">現在</button>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>3. 提醒設定</label>
+      <label class="checkbox-box">
+        <input type="checkbox" id="needRemind" onchange="toggleRemindInput()" />
+        <span>需要 LINE 定時提醒（每 5 分鐘）</span>
+      </label>
+
+      <div id="remindTimeGroup">
+        <label for="remindTime">開始提醒時間</label>
+        <div class="time-row">
+          <input type="datetime-local" id="remindTime" />
+          <button type="button" class="btn-small" onclick="setNowTime('remindTime', 30)">+30分</button>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" class="btn-submit" id="submitBtn" onclick="submitRecord()">送出紀錄</button>
+  </div>
+
+  <!-- 區塊二：目前提醒中（D 欄為 X 的項目） -->
+  <div class="card">
+    <h2>
+      <span>🔔 提醒中清單（待關閉）</span>
+      <button type="button" class="btn-small" onclick="loadActiveReminders()">重新整理</button>
+    </h2>
+    <div id="reminderList">
+      <div class="empty-msg">載入中...</div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+  // ⚠️ 請將下方網址替換成你部署的 Google Apps Script 網頁應用程式網址
+  const API_URL = "https://script.google.com/macros/s/AKfycbzl5VImMvEYHSQBCokr4FqqXIlxErgekJut6KR-Tuvgr_yCyGc2x0SLS5IaEF82nOBKig/exec";
+
+  // 初始化
+  window.addEventListener("DOMContentLoaded", () => {
+    setNowTime("recordTime");
+    setNowTime("remindTime", 30); // 提醒時間預設抓當下往後 30 分鐘，方便調整
+    loadOptions();
+    loadActiveReminders();
+  });
+
+  // 取得本地時間並轉成 datetime-local 需要的格式 (YYYY-MM-DDTHH:mm)
+  function setNowTime(inputId, addMinutes = 0) {
+    const now = new Date(Date.now() + addMinutes * 60000);
+    const pad = (n) => String(n).padStart(2, "0");
+    const formatted = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    document.getElementById(inputId).value = formatted;
+  }
+
+  // 將 input 的 "YYYY-MM-DDTHH:mm" 轉成試算表好讀的 "YYYY-MM-DD HH:mm:ss"
+  function formatForSheet(datetimeLocalStr) {
+    if (!datetimeLocalStr) return "";
+    return datetimeLocalStr.replace("T", " ") + ":00";
+  }
+
+  // 切換提醒時間欄位顯示
+  function toggleRemindInput() {
+    const checked = document.getElementById("needRemind").checked;
+    document.getElementById("remindTimeGroup").style.display = checked ? "block" : "none";
+    if (checked && !document.getElementById("remindTime").value) {
+      setNowTime("remindTime", 30);
+    }
+  }
+
+  // 1. 讀取「選項」分頁下拉選單
+  async function loadOptions() {
+    const select = document.getElementById("eventSelect");
+    try {
+      const res = await fetch(`${API_URL}?action=options`);
+      const json = await res.json();
+      if (json.status === "success" && json.data.length > 0) {
+        select.innerHTML = json.data
+          .map(opt => `<option value="${opt}">${opt}</option>`)
+          .join("");
+      } else {
+        select.innerHTML = `<option value="">試算表「選項」分頁目前沒有資料</option>`;
+      }
+    } catch (err) {
+      select.innerHTML = `<option value="">選項載入失敗，請檢查 API 網址</option>`;
+    }
+  }
+
+  // 2. 送出新增紀錄
+  async function submitRecord() {
+    const eventVal = document.getElementById("eventSelect").value;
+    const recordTimeVal = document.getElementById("recordTime").value;
+    const needRemind = document.getElementById("needRemind").checked;
+    const remindTimeVal = document.getElementById("remindTime").value;
+
+    if (!eventVal) return showToast("請先選擇看照項目");
+    if (!recordTimeVal) return showToast("請填寫紀錄時間");
+    if (needRemind && !remindTimeVal) return showToast("請設定提醒時間");
+
+    const btn = document.getElementById("submitBtn");
+    btn.disabled = true;
+    btn.textContent = "寫入中...";
+
+    const payload = {
+      action: "add",
+      event: eventVal,
+      recordTime: formatForSheet(recordTimeVal),
+      remindTime: needRemind ? formatForSheet(remindTimeVal) : "無"
+    };
+
+    try {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+      const json = await res.json();
+
+      if (json.status === "success") {
+        showToast("✅ 紀錄已儲存！");
+        // 重設表單狀態，方便下一筆紀錄
+        setNowTime("recordTime");
+        document.getElementById("needRemind").checked = false;
+        toggleRemindInput();
+        // 若剛剛有設定提醒，順便刷新下方待提醒清單
+        if (needRemind) loadActiveReminders();
+      } else {
+        showToast("❌ 儲存失敗：" + json.message);
+      }
+    } catch (err) {
+      showToast("❌ 網路連線錯誤");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "送出紀錄";
+    }
+  }
+
+  // 3. 讀取所有紀錄，並只顯示 D 欄 === "X" 的項目
+  async function loadActiveReminders() {
+    const listEl = document.getElementById("reminderList");
+    listEl.innerHTML = `<div class="empty-msg">載入中...</div>`;
+
+    try {
+      const res = await fetch(`${API_URL}?action=records`);
+      const json = await res.json();
+
+      if (json.status === "success") {
+        // 篩選出 D 欄為 "X" 的列
+        const activeList = json.data.filter(item => item.status === "X");
+
+        if (activeList.length === 0) {
+          listEl.innerHTML = `<div class="empty-msg">目前沒有進行中的提醒 🎉</div>`;
+          return;
+        }
+
+        listEl.innerHTML = activeList.map(item => `
+          <div class="remind-item" id="row-${item.row}">
+            <div class="remind-info">
+              <div class="remind-title">${item.event}</div>
+              <div class="remind-meta">⏰ 提醒時間：${formatDisplayTime(item.remindTime)}</div>
+              <div class="remind-meta">📝 紀錄於：${formatDisplayTime(item.recordTime)}</div>
+            </div>
+            <button class="btn-stop" onclick="completeReminder(${item.row}, this)">關閉提醒</button>
+          </div>
+        `).join("");
+      }
+    } catch (err) {
+      listEl.innerHTML = `<div class="empty-msg">無法載入提醒清單</div>`;
+    }
+  }
+
+  // 4. 點擊「關閉提醒」，將試算表該列 D 欄由 X 改為 O
+  async function completeReminder(rowNumber, btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = "處理中...";
+
+    try {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "complete",
+          row: rowNumber
+        })
+      });
+      const json = await res.json();
+
+      if (json.status === "success") {
+        showToast("🔕 已關閉提醒（設為 O）");
+        loadActiveReminders(); // 重新載入清單
+      } else {
+        showToast("❌ 更新失敗：" + json.message);
+        btnEl.disabled = false;
+        btnEl.textContent = "關閉提醒";
+      }
+    } catch (err) {
+      showToast("❌ 網路連線錯誤");
+      btnEl.disabled = false;
+      btnEl.textContent = "關閉提醒";
+    }
+  }
+
+  // 處理 Google Sheets 回傳 ISO 日期字串的顯示格式
+  function formatDisplayTime(val) {
+    if (!val) return "";
+    // 若 GAS 回傳 ISO 字串（例如 2026-11-28T07:30:00.000Z），轉成台灣時間顯示
+    if (typeof val === "string" && val.includes("T") && val.endsWith("Z")) {
+      const d = new Date(val);
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+    return val;
+  }
+
+  function showToast(msg) {
+    const toast = document.getElementById("toast");
+    toast.textContent = msg;
+    toast.classList.add("show");
+    setTimeout(() => toast.classList.remove("show"), 2600);
+  }
+</script>
+
+</body>
+</html>

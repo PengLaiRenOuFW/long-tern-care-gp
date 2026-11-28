@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>所有看照紀錄查詢</title>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --danger: #dc2626;
+      --danger-hover: #b91c1c;
+      --bg: #f3f4f6;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #d1d5db;
+    }
+
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif; }
+    body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); display: flex; justify-content: center; }
+    .container { width: 100%; max-width: 600px; display: flex; flex-direction: column; gap: 16px; }
+
+    /* 頂部頁面切換導覽列 */
+    .nav-bar {
+      display: flex; gap: 8px; background: var(--card); padding: 8px;
+      border-radius: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+    }
+    .nav-link {
+      flex: 1; text-align: center; padding: 10px; border-radius: 8px;
+      text-decoration: none; font-weight: 600; font-size: 0.95rem; color: var(--muted);
+    }
+    .nav-link.active { background: var(--primary); color: #fff; }
+    .nav-link:not(.active):hover { background: #f3f4f6; color: var(--text); }
+
+    .card { background: var(--card); border-radius: 14px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    h1 { font-size: 1.3rem; margin: 0 0 14px 0; color: #111827; display: flex; justify-content: space-between; align-items: center; }
+
+    .filter-row { display: flex; gap: 10px; align-items: center; }
+    select {
+      flex: 1; padding: 12px; font-size: 1rem; border: 1px solid var(--border);
+      border-radius: 10px; background: #fff; color: var(--text);
+    }
+    .btn-refresh {
+      padding: 12px 14px; border: 1px solid var(--border); background: #f9fafb;
+      border-radius: 10px; cursor: pointer; font-size: 0.95rem; white-space: nowrap;
+    }
+    .btn-refresh:hover { background: #e5e7eb; }
+
+    .summary-bar {
+      margin-top: 12px; font-size: 0.9rem; color: var(--muted);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+
+    /* 紀錄卡片列表 */
+    .record-list { display: flex; flex-direction: column; gap: 12px; }
+    .record-card {
+      border: 1px solid #e5e7eb; border-radius: 12px; padding: 14px 16px;
+      background: #fafafa; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .record-card.is-reminding {
+      border-color: #fecaca; background: #fef2f2;
+    }
+
+    .record-main { display: flex; flex-direction: column; gap: 6px; }
+    .record-header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .record-event { font-weight: 700; font-size: 1.08rem; color: #111827; }
+
+    /* 狀態標籤 */
+    .badge {
+      font-size: 0.78rem; font-weight: 600; padding: 3px 8px; border-radius: 999px;
+    }
+    .badge-none { background: #e5e7eb; color: #4b5563; }
+    .badge-x { background: #fee2e2; color: #b91c1c; }
+    .badge-o { background: #dcfce7; color: #15803d; }
+
+    .record-time { font-size: 0.9rem; color: #374151; }
+    .record-remind { font-size: 0.85rem; color: #6b7280; }
+    .record-card.is-reminding .record-remind { color: #991b1b; font-weight: 500; }
+
+    .btn-stop {
+      padding: 8px 12px; background: var(--danger); color: #fff; border: none;
+      border-radius: 8px; font-weight: 600; font-size: 0.85rem; cursor: pointer; white-space: nowrap;
+    }
+    .btn-stop:hover { background: var(--danger-hover); }
+    .btn-stop:disabled { background: #fca5a5; cursor: not-allowed; }
+
+    .empty-msg { text-align: center; color: var(--muted); font-size: 0.95rem; padding: 24px 0; }
+
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: #1f2937; color: #fff; padding: 10px 20px; border-radius: 999px;
+      font-size: 0.95rem; opacity: 0; transition: opacity 0.25s; pointer-events: none; z-index: 99;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <!-- 頁面切換導覽列 -->
+  <nav class="nav-bar">
+    <a href="index.html" class="nav-link">➕ 新增紀錄</a>
+    <a href="records.html" class="nav-link active">📑 歷史紀錄查詢</a>
+  </nav>
+
+  <!-- 篩選區塊 -->
+  <div class="card">
+    <h1>📑 歷史看照紀錄</h1>
+
+    <div class="filter-row">
+      <select id="filterSelect" onchange="renderRecords()">
+        <option value="ALL">全部項目（載入中...）</option>
+      </select>
+      <button type="button" class="btn-refresh" onclick="initData()">重新整理</button>
+    </div>
+
+    <div class="summary-bar">
+      <span id="countText">讀取資料中...</span>
+      <span>排序：最新在前</span>
+    </div>
+  </div>
+
+  <!-- 紀錄列表區塊 -->
+  <div class="card">
+    <div id="recordList" class="record-list">
+      <div class="empty-msg">載入紀錄中...</div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+  // ⚠️ 請將下方網址替換成你部署的 Google Apps Script 網頁應用程式網址
+  const API_URL = "https://script.google.com/macros/s/AKfycbzl5VImMvEYHSQBCokr4FqqXIlxErgekJut6KR-Tuvgr_yCyGc2x0SLS5IaEF82nOBKig/exec";
+
+  let allRecords = []; // 暫存所有從試算表抓回來的紀錄
+
+  window.addEventListener("DOMContentLoaded", () => {
+    initData();
+  });
+
+  // 同時載入「選項清單」與「所有紀錄」
+  async function initData() {
+    document.getElementById("recordList").innerHTML = `<div class="empty-msg">載入紀錄中...</div>`;
+    await Promise.all([loadFilterOptions(), loadAllRecords()]);
+    renderRecords();
+  }
+
+  // 1. 載入下拉選單選項（來自「選項」分頁）
+  async function loadFilterOptions() {
+    const select = document.getElementById("filterSelect");
+    const currentSelected = select.value; // 記住使用者原本選的項目
+
+    try {
+      const res = await fetch(`${API_URL}?action=options`);
+      const json = await res.json();
+
+      if (json.status === "success") {
+        let html = `<option value="ALL">📋 顯示全部項目</option>`;
+        json.data.forEach(opt => {
+          html += `<option value="${opt}">${opt}</option>`;
+        });
+        select.innerHTML = html;
+
+        // 如果重新整理前已經有選特定項目，幫他保留選取狀態
+        if ([...select.options].some(o => o.value === currentSelected)) {
+          select.value = currentSelected;
+        }
+      }
+    } catch (err) {
+      select.innerHTML = `<option value="ALL">📋 顯示全部項目（選項載入失敗）</option>`;
+    }
+  }
+
+  // 2. 載入所有「紀錄」分頁資料
+  async function loadAllRecords() {
+    try {
+      const res = await fetch(`${API_URL}?action=records`);
+      const json = await res.json();
+
+      if (json.status === "success") {
+        // 反轉陣列，讓試算表最下面（最新）的紀錄排在最上面
+        allRecords = json.data.reverse();
+      } else {
+        allRecords = [];
+      }
+    } catch (err) {
+      allRecords = [];
+      showToast("❌ 無法讀取紀錄，請檢查網路或 API 網址");
+    }
+  }
+
+  // 3. 根據下拉選單篩選並渲染畫面
+  function renderRecords() {
+    const selectedEvent = document.getElementById("filterSelect").value;
+    const listEl = document.getElementById("recordList");
+    const countEl = document.getElementById("countText");
+
+    const filtered = selectedEvent === "ALL"
+      ? allRecords
+      : allRecords.filter(item => item.event === selectedEvent);
+
+    countEl.textContent = `共 ${filtered.length} 筆紀錄`;
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = `<div class="empty-msg">找不到符合條件的紀錄 📭</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered.map(item => {
+      const isReminding = item.status === "X";
+      const badgeHtml = getStatusBadge(item.status);
+      const remindText = item.remindTime && item.remindTime !== "無"
+        ? `⏰ 提醒時間：${formatDisplayTime(item.remindTime)}`
+        : `🔕 提醒設定：無`;
+
+      return `
+        <div class="record-card ${isReminding ? "is-reminding" : ""}">
+          <div class="record-main">
+            <div class="record-header">
+              <span class="record-event">${item.event}</span>
+              ${badgeHtml}
+            </div>
+            <div class="record-time">🕒 紀錄時間：${formatDisplayTime(item.recordTime)}</div>
+            <div class="record-remind">${remindText}</div>
+          </div>
+          ${isReminding ? `<button class="btn-stop" onclick="completeReminder(${item.row}, this)">關閉提醒</button>` : ""}
+        </div>
+      `;
+    }).join("");
+  }
+
+  // 產生狀態徽章
+  function getStatusBadge(status) {
+    if (status === "X") return `<span class="badge badge-x">提醒中 (X)</span>`;
+    if (status === "O") return `<span class="badge badge-o">已關閉 (O)</span>`;
+    return `<span class="badge badge-none">不需提醒</span>`;
+  }
+
+  // 直接在此頁面關閉提醒（將 D 欄設為 O）
+  async function completeReminder(rowNumber, btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = "處理中...";
+
+    try {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "complete",
+          row: rowNumber
+        })
+      });
+      const json = await res.json();
+
+      if (json.status === "success") {
+        showToast("✅ 已關閉提醒（設為 O）");
+        await loadAllRecords();
+        renderRecords();
+      } else {
+        showToast("❌ 更新失敗：" + json.message);
+        btnEl.disabled = false;
+        btnEl.textContent = "關閉提醒";
+      }
+    } catch (err) {
+      showToast("❌ 網路連線錯誤");
+      btnEl.disabled = false;
+      btnEl.textContent = "關閉提醒";
+    }
+  }
+
+  // 轉換 Google Sheets 回傳的時間格式為台灣本地時間字串
+  function formatDisplayTime(val) {
+    if (!val) return "";
+    if (typeof val === "string" && val.includes("T") && val.endsWith("Z")) {
+      const d = new Date(val);
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+    return val;
+  }
+
+  function showToast(msg) {
+    const toast = document.getElementById("toast");
+    toast.textContent = msg;
+    toast.classList.add("show");
+    setTimeout(() => toast.classList.remove("show"), 2600);
+  }
+</script>
+
+</body>
+</html>

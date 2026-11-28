@@ -19,7 +19,19 @@
 
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif; }
     body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); display: flex; justify-content: center; }
-    .container { width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 20px; }
+    .container { width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 16px; }
+
+    /* 頂部頁面切換導覽列 */
+    .nav-bar {
+      display: flex; gap: 8px; background: var(--card); padding: 8px;
+      border-radius: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+    }
+    .nav-link {
+      flex: 1; text-align: center; padding: 10px; border-radius: 8px;
+      text-decoration: none; font-weight: 600; font-size: 0.95rem; color: var(--muted);
+    }
+    .nav-link.active { background: var(--primary); color: #fff; }
+    .nav-link:not(.active):hover { background: #f3f4f6; color: var(--text); }
 
     .card { background: var(--card); border-radius: 14px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
     h1 { font-size: 1.35rem; margin: 0 0 16px 0; color: #111827; }
@@ -83,6 +95,12 @@
 <body>
 
 <div class="container">
+  <!-- 頁面切換導覽列 -->
+  <nav class="nav-bar">
+    <a href="index.html" class="nav-link active">➕ 新增紀錄</a>
+    <a href="records.html" class="nav-link">📑 歷史紀錄查詢</a>
+  </nav>
+
   <!-- 區塊一：新增看照紀錄 -->
   <div class="card">
     <h1>📋 新增看照紀錄</h1>
@@ -139,15 +157,13 @@
   // ⚠️ 請將下方網址替換成你部署的 Google Apps Script 網頁應用程式網址
   const API_URL = "https://script.google.com/macros/s/AKfycbzl5VImMvEYHSQBCokr4FqqXIlxErgekJut6KR-Tuvgr_yCyGc2x0SLS5IaEF82nOBKig/exec";
 
-  // 初始化
   window.addEventListener("DOMContentLoaded", () => {
     setNowTime("recordTime");
-    setNowTime("remindTime", 30); // 提醒時間預設抓當下往後 30 分鐘，方便調整
+    setNowTime("remindTime", 30);
     loadOptions();
     loadActiveReminders();
   });
 
-  // 取得本地時間並轉成 datetime-local 需要的格式 (YYYY-MM-DDTHH:mm)
   function setNowTime(inputId, addMinutes = 0) {
     const now = new Date(Date.now() + addMinutes * 60000);
     const pad = (n) => String(n).padStart(2, "0");
@@ -155,13 +171,11 @@
     document.getElementById(inputId).value = formatted;
   }
 
-  // 將 input 的 "YYYY-MM-DDTHH:mm" 轉成試算表好讀的 "YYYY-MM-DD HH:mm:ss"
   function formatForSheet(datetimeLocalStr) {
     if (!datetimeLocalStr) return "";
     return datetimeLocalStr.replace("T", " ") + ":00";
   }
 
-  // 切換提醒時間欄位顯示
   function toggleRemindInput() {
     const checked = document.getElementById("needRemind").checked;
     document.getElementById("remindTimeGroup").style.display = checked ? "block" : "none";
@@ -170,7 +184,6 @@
     }
   }
 
-  // 1. 讀取「選項」分頁下拉選單
   async function loadOptions() {
     const select = document.getElementById("eventSelect");
     try {
@@ -188,7 +201,6 @@
     }
   }
 
-  // 2. 送出新增紀錄
   async function submitRecord() {
     const eventVal = document.getElementById("eventSelect").value;
     const recordTimeVal = document.getElementById("recordTime").value;
@@ -220,11 +232,9 @@
 
       if (json.status === "success") {
         showToast("✅ 紀錄已儲存！");
-        // 重設表單狀態，方便下一筆紀錄
         setNowTime("recordTime");
         document.getElementById("needRemind").checked = false;
         toggleRemindInput();
-        // 若剛剛有設定提醒，順便刷新下方待提醒清單
         if (needRemind) loadActiveReminders();
       } else {
         showToast("❌ 儲存失敗：" + json.message);
@@ -237,7 +247,6 @@
     }
   }
 
-  // 3. 讀取所有紀錄，並只顯示 D 欄 === "X" 的項目
   async function loadActiveReminders() {
     const listEl = document.getElementById("reminderList");
     listEl.innerHTML = `<div class="empty-msg">載入中...</div>`;
@@ -247,7 +256,6 @@
       const json = await res.json();
 
       if (json.status === "success") {
-        // 篩選出 D 欄為 "X" 的列
         const activeList = json.data.filter(item => item.status === "X");
 
         if (activeList.length === 0) {
@@ -271,7 +279,6 @@
     }
   }
 
-  // 4. 點擊「關閉提醒」，將試算表該列 D 欄由 X 改為 O
   async function completeReminder(rowNumber, btnEl) {
     btnEl.disabled = true;
     btnEl.textContent = "處理中...";
@@ -289,7 +296,7 @@
 
       if (json.status === "success") {
         showToast("🔕 已關閉提醒（設為 O）");
-        loadActiveReminders(); // 重新載入清單
+        loadActiveReminders();
       } else {
         showToast("❌ 更新失敗：" + json.message);
         btnEl.disabled = false;
@@ -302,10 +309,8 @@
     }
   }
 
-  // 處理 Google Sheets 回傳 ISO 日期字串的顯示格式
   function formatDisplayTime(val) {
     if (!val) return "";
-    // 若 GAS 回傳 ISO 字串（例如 2026-11-28T07:30:00.000Z），轉成台灣時間顯示
     if (typeof val === "string" && val.includes("T") && val.endsWith("Z")) {
       const d = new Date(val);
       const pad = (n) => String(n).padStart(2, "0");

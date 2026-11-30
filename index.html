@@ -39,7 +39,7 @@
 
     .form-group { margin-bottom: 16px; }
     label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 0.95rem; }
-    select, input[type="datetime-local"] {
+    select, input[type="datetime-local"], input[type="text"] {
       width: 100%; padding: 12px; font-size: 1rem; border: 1px solid var(--border);
       border-radius: 10px; background: #fff; color: var(--text);
     }
@@ -50,6 +50,9 @@
       border-radius: 10px; cursor: pointer; font-size: 0.9rem; white-space: nowrap;
     }
     .btn-small:hover { background: #e5e7eb; }
+
+    /* 血壓欄位（只有選「量血壓」才顯示） */
+    #bpGroup { display: none; }
 
     .checkbox-box {
       display: flex; align-items: center; gap: 10px; padding: 12px;
@@ -112,6 +115,12 @@
       </select>
     </div>
 
+    <!-- 血壓欄位：選到「量血壓」才會出現 -->
+    <div class="form-group" id="bpGroup">
+      <label>血壓（mmHg）</label>
+      <input type="text" id="bpValue" placeholder="例 120/80" autocomplete="off" />
+    </div>
+
     <div class="form-group">
       <label for="recordTime">2. 紀錄時間（預設當下，可手動調整）</label>
       <div class="time-row">
@@ -124,14 +133,14 @@
       <label>3. 提醒設定</label>
       <label class="checkbox-box">
         <input type="checkbox" id="needRemind" onchange="toggleRemindInput()" />
-        <span>需要 LINE 定時提醒（每 5 分鐘）</span>
+        <span>需要提醒</span>
       </label>
 
       <div id="remindTimeGroup">
-        <label for="remindTime">開始提醒時間</label>
+        <label for="remindTime">提醒時間（預設 6 小時後）</label>
         <div class="time-row">
           <input type="datetime-local" id="remindTime" />
-          <button type="button" class="btn-small" onclick="setNowTime('remindTime', 30)">+30分</button>
+          <button type="button" class="btn-small" onclick="setNowTime('remindTime', 360)">+6小時</button>
         </div>
       </div>
     </div>
@@ -155,13 +164,19 @@
 
 <script>
   // ⚠️ 請將下方網址替換成你部署的 Google Apps Script 網頁應用程式網址
-  const API_URL = "https://script.google.com/macros/s/AKfycbzl5VImMvEYHSQBCokr4FqqXIlxErgekJut6KR-Tuvgr_yCyGc2x0SLS5IaEF82nOBKig/exec";
+  const API_URL = "https://script.google.com/macros/s/AKfycby3rE61loRCQV4pZQzz1c_VLz_YdC12d9-REntDi_296W3_QJgwbLxuIkfKx_aobudPtg/exec";
+
+  // 要和試算表「選項」分頁裡的文字完全一致
+  const BP_EVENT = "量血壓";
+  // 提醒時間預設為幾分鐘後（360 = 6 小時）
+  const REMIND_DEFAULT_MINUTES = 360;
 
   window.addEventListener("DOMContentLoaded", () => {
     setNowTime("recordTime");
-    setNowTime("remindTime", 30);
+    setNowTime("remindTime", REMIND_DEFAULT_MINUTES);
     loadOptions();
     loadActiveReminders();
+    document.getElementById("eventSelect").addEventListener("change", toggleBpInput);
   });
 
   function setNowTime(inputId, addMinutes = 0) {
@@ -179,9 +194,15 @@
   function toggleRemindInput() {
     const checked = document.getElementById("needRemind").checked;
     document.getElementById("remindTimeGroup").style.display = checked ? "block" : "none";
-    if (checked && !document.getElementById("remindTime").value) {
-      setNowTime("remindTime", 30);
+    if (checked) {
+      // 勾選時，一律以「現在 + 6 小時」作為預設提醒時間
+      setNowTime("remindTime", REMIND_DEFAULT_MINUTES);
     }
+  }
+
+  function toggleBpInput() {
+    const isBp = document.getElementById("eventSelect").value === BP_EVENT;
+    document.getElementById("bpGroup").style.display = isBp ? "block" : "none";
   }
 
   async function loadOptions() {
@@ -193,6 +214,7 @@
         select.innerHTML = json.data
           .map(opt => `<option value="${opt}">${opt}</option>`)
           .join("");
+        toggleBpInput();
       } else {
         select.innerHTML = `<option value="">試算表「選項」分頁目前沒有資料</option>`;
       }
@@ -211,6 +233,12 @@
     if (!recordTimeVal) return showToast("請填寫紀錄時間");
     if (needRemind && !remindTimeVal) return showToast("請設定提醒時間");
 
+    // 量血壓：純文字，不檢查格式
+    let bloodPressure = "";
+    if (eventVal === BP_EVENT) {
+      bloodPressure = document.getElementById("bpValue").value.trim();
+    }
+
     const btn = document.getElementById("submitBtn");
     btn.disabled = true;
     btn.textContent = "寫入中...";
@@ -219,7 +247,8 @@
       action: "add",
       event: eventVal,
       recordTime: formatForSheet(recordTimeVal),
-      remindTime: needRemind ? formatForSheet(remindTimeVal) : "無"
+      remindTime: needRemind ? formatForSheet(remindTimeVal) : "無",
+      bloodPressure: bloodPressure
     };
 
     try {
@@ -235,6 +264,7 @@
         setNowTime("recordTime");
         document.getElementById("needRemind").checked = false;
         toggleRemindInput();
+        document.getElementById("bpValue").value = "";
         if (needRemind) loadActiveReminders();
       } else {
         showToast("❌ 儲存失敗：" + json.message);
@@ -269,6 +299,7 @@
               <div class="remind-title">${item.event}</div>
               <div class="remind-meta">⏰ 提醒時間：${formatDisplayTime(item.remindTime)}</div>
               <div class="remind-meta">📝 紀錄於：${formatDisplayTime(item.recordTime)}</div>
+              ${item.bloodPressure ? `<div class="remind-meta">🩺 血壓：${item.bloodPressure} mmHg</div>` : ""}
             </div>
             <button class="btn-stop" onclick="completeReminder(${item.row}, this)">關閉提醒</button>
           </div>

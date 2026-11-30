@@ -75,6 +75,7 @@
     .badge-o { background: #dcfce7; color: #15803d; }
 
     .record-time { font-size: 0.9rem; color: #374151; }
+    .record-bp { font-size: 0.95rem; color: #0f766e; font-weight: 600; }
     .record-remind { font-size: 0.85rem; color: #6b7280; }
     .record-card.is-reminding .record-remind { color: #991b1b; font-weight: 500; }
 
@@ -133,7 +134,7 @@
 
 <script>
   // ⚠️ 請將下方網址替換成你部署的 Google Apps Script 網頁應用程式網址
-  const API_URL = "https://script.google.com/macros/s/AKfycbzl5VImMvEYHSQBCokr4FqqXIlxErgekJut6KR-Tuvgr_yCyGc2x0SLS5IaEF82nOBKig/exec";
+  const API_URL = "https://script.google.com/macros/s/AKfycby3rE61loRCQV4pZQzz1c_VLz_YdC12d9-REntDi_296W3_QJgwbLxuIkfKx_aobudPtg/exec";
 
   let allRecords = []; // 暫存所有從試算表抓回來的紀錄
 
@@ -215,6 +216,9 @@
       const remindText = item.remindTime && item.remindTime !== "無"
         ? `⏰ 提醒時間：${formatDisplayTime(item.remindTime)}`
         : `🔕 提醒設定：無`;
+      const bpHtml = item.bloodPressure
+        ? `<div class="record-bp">🩺 血壓：${item.bloodPressure} mmHg</div>`
+        : "";
 
       return `
         <div class="record-card ${isReminding ? "is-reminding" : ""}">
@@ -224,6 +228,7 @@
               ${badgeHtml}
             </div>
             <div class="record-time">🕒 紀錄時間：${formatDisplayTime(item.recordTime)}</div>
+            ${bpHtml}
             <div class="record-remind">${remindText}</div>
           </div>
           ${isReminding ? `<button class="btn-stop" onclick="completeReminder(${item.row}, this)">關閉提醒</button>` : ""}
